@@ -16,10 +16,12 @@ API KKPhim: <https://kkphim1.com/api-document> (base URL `https://phimapi.com/`)
   nội dung rút gọn, đạo diễn/diễn viên, trailer, chọn server và tập phim.
 - **Trình phát**: ExoPlayer + HLS, tự chuyển tập, chọn server/tập, toàn màn hình
   (xoay ngang), giữ màn hình sáng, tạm dừng khi ứng dụng xuống nền.
-- **Lọc quảng cáo**: tự động bỏ các segment quảng cáo video thuần (`/v9/...`).
-  Với các segment có banner chữ (`convertv9/...`), ứng dụng tải **bản gốc không chữ**
-  ở cùng thư mục (bỏ tiền tố `convertv9/`) nên không còn chữ quảng cáo mà vẫn giữ
-  nguyên nội dung, thời lượng phim; tự quay lại URL gốc nếu server không có bản sạch.
+- **Lọc quảng cáo**: tự động bỏ mọi segment quảng cáo dùng đường dẫn tuyệt đối
+  (ví dụ `/v9/...`, `/v10/...` — không phụ thuộc số phiên bản).
+  Với các segment có banner chữ, ứng dụng tải **bản gốc không chữ** ở cùng thư mục cha
+  (bỏ thư mục `convertv7/`, `convertv8/`, `convertv9/`, `convertv10/`... — dò theo tên
+  chứa `convert`, không hardcode `v9`) nên không còn chữ quảng cáo mà vẫn giữ nguyên
+  nội dung, thời lượng phim; tự quay lại URL gốc nếu server không có bản sạch.
 - **Dự phòng khi không có HLS**: nếu tập phim không có `link_m3u8`, ứng dụng hiển thị
   nút mở `link_embed` bằng trình duyệt.
 - **Thư viện**: phim yêu thích và lịch sử xem, xem tiếp từ server/tập đã lưu.
@@ -124,7 +126,7 @@ KKPhim/
 │   │   │   ├── model/Models.kt          # Model API (list, detail, taxonomy...)
 │   │   │   ├── remote/PhimApi.kt        # Retrofit endpoints
 │   │   │   ├── remote/Network.kt        # OkHttp + Retrofit + media client
-│   │   │   ├── remote/HlsAdFilter.kt    # Bỏ ads /v9 + tải bản gốc sạch chữ convertv9
+│   │   │   ├── remote/HlsAdFilter.kt    # Bỏ ads tuyệt đối + tải bản gốc sạch chữ convert*
 │   │   │   ├── repo/MovieRepository.kt
 │   │   │   ├── local/LocalStore.kt      # Yêu thích + lịch sử xem
 │   │   │   └── AppContainer.kt

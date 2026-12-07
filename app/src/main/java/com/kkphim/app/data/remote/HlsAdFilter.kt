@@ -14,11 +14,14 @@ import java.util.concurrent.ConcurrentHashMap
  * Nhà cung cấp chèn 2 kiểu quảng cáo:
  *
  *  1. Quảng cáo video thuần: segment dùng đường dẫn tuyệt đối
- *     `/v9/<hash>/segment_0001.ts`... Không chứa nội dung phim -> xoá khỏi playlist.
+ *     (`/v9/<hash>/segment_0001.ts`, có thể là v10, v11... về sau). Không chứa nội
+ *     dung phim -> xoá khỏi playlist; không hardcode số phiên bản.
  *
  *  2. Banner chữ ("Bộ phim này do i999.ai tài trợ..."): các segment nằm trong thư mục
- *     `convertv9/...`. Thực tế server còn giữ **bản gốc không chữ** ở cùng thư mục cha
- *     (bỏ tiền tố `convertv9/`), cùng thời lượng, cùng độ phân giải, cùng nội dung phim.
+ *     tên chứa "convert" (`convertv7/`, `convertv8/`, `convertv9/`, `convertv10/`...).
+ *     Không hardcode số phiên bản. Thực tế server còn giữ **bản gốc không chữ** ở cùng
+ *     thư mục cha (bỏ thư mục convert...), cùng thời lượng, cùng độ phân giải,
+ *     cùng nội dung phim.
  *     Vì vậy không xoá segment và cũng không che hình; [AdFreeSegmentInterceptor] sẽ
  *     tự tải bản gốc sạch quảng cáo, nếu không có thì quay lại URL gốc.
  */
@@ -32,7 +35,7 @@ object HlsAdFilter {
         // Playlist gốc (master) chứa nhiều biến thể chất lượng -> giữ nguyên.
         if (lines.any { it.trim().startsWith("#EXT-X-STREAM-INF") }) return playlist
 
-        // Bỏ quảng cáo video thuần: segment dùng đường dẫn tuyệt đối (/v9/...).
+        // Bỏ quảng cáo video thuần: mọi segment dùng đường dẫn tuyệt đối (/v9/, /v10/...).
         // Các segment convertv9/... vẫn được giữ vì vẫn là phim; phần chữ quảng cáo
         // được loại bỏ ở tầng tải segment (xem AdFreeSegmentInterceptor).
         val kept = ArrayList<String>(lines.size)
@@ -84,7 +87,8 @@ class HlsAdFilterInterceptor : Interceptor {
 
 /**
  * Với các segment nằm trong thư mục quảng cáo (tên thư mục chứa "convert", ví dụ
- * `convertv9/`), thử tải bản gốc ở thư mục cha trước. Bản gốc không có banner chữ
+ * `convertv7/`, `convertv8/`, `convertv9/`, `convertv10/`...), thử tải bản gốc ở
+ * thư mục cha trước, không phụ thuộc số phiên bản. Bản gốc không có banner chữ
  * nhưng giữ nguyên nội dung/thời lượng phim.
  *
  * Nếu server không có bản gốc (404, HTML, sai định dạng TS...) thì tự động tải lại
@@ -116,7 +120,7 @@ class AdFreeSegmentInterceptor : Interceptor {
         return chain.proceed(original)
     }
 
-    /** Bỏ thành phần thư mục chứa "convert" khỏi URL segment, ví dụ `.../convertv9/a.ts` -> `.../a.ts`. */
+    /** Bỏ thành phần thư mục chứa "convert" (v7, v8, v9, v10...) khỏi URL segment, ví dụ `.../convertv9/a.ts` -> `.../a.ts`. */
     private fun cleanVariantUrl(url: HttpUrl): HttpUrl? {
         if (!url.encodedPath.endsWith(".ts", ignoreCase = true)) return null
 
