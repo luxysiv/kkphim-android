@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kkphim.app.data.model.Movie
-import com.kkphim.app.ui.components.AppTopBar
+import com.kkphim.app.ui.components.AppHeader
 import com.kkphim.app.ui.components.EmptyView
 import com.kkphim.app.ui.components.ErrorView
 import com.kkphim.app.ui.components.LoadingView
@@ -72,15 +72,13 @@ private val typeOptions = listOf(
 @Composable
 fun BrowseScreen(
     onMovieClick: (Movie) -> Unit,
+    onHome: () -> Unit,
 ) {
     val viewModel: BrowseViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
-        AppTopBar(
-            title = "Khám phá",
-            subtitle = "Lọc phim theo thể loại, quốc gia, năm",
-        )
+        AppHeader(onHome = onHome)
 
         FilterBar(
             state = state,

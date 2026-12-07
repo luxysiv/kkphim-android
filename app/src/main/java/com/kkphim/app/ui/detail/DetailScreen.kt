@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.FormatListBulleted
@@ -38,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -65,9 +64,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.kkphim.app.data.model.Movie
 import com.kkphim.app.data.model.Server
+import com.kkphim.app.ui.components.AppHeader
 import com.kkphim.app.ui.components.ErrorView
 import com.kkphim.app.ui.components.LoadingView
-import com.kkphim.app.ui.components.RoundIconButton
 import com.kkphim.app.ui.theme.Ink
 import com.kkphim.app.ui.theme.Outline
 import com.kkphim.app.ui.theme.Primary
@@ -84,7 +83,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailScreen(
-    onBack: () -> Unit,
+    onHome: () -> Unit,
     onPlay: (String, Int, Int) -> Unit,
 ) {
     val viewModel: DetailViewModel = viewModel()
@@ -95,63 +94,62 @@ fun DetailScreen(
     var showEpisodes by rememberSaveable { mutableStateOf(false) }
     var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
-        when {
-            state.loading && movie == null -> {
-                LoadingView()
-                RoundIconButton(
-                    icon = Icons.Rounded.ArrowBack,
-                    contentDescription = "Quay lại",
-                    onClick = onBack,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .padding(8.dp),
-                )
-            }
+    Column(Modifier.fillMaxSize()) {
+        AppHeader(
+            onHome = onHome,
+            actions = {
+                if (movie != null) {
+                    IconButton(onClick = viewModel::toggleFavorite) {
+                        Icon(
+                            imageVector = if (state.isFavorite) {
+                                Icons.Rounded.Bookmark
+                            } else {
+                                Icons.Rounded.BookmarkBorder
+                            },
+                            contentDescription = if (state.isFavorite) {
+                                "Bỏ yêu thích"
+                            } else {
+                                "Yêu thích"
+                            },
+                            tint = if (state.isFavorite) Primary else TextPrimary,
+                        )
+                    }
+                }
+            },
+        )
 
-            movie == null -> {
-                ErrorView(
+        Box(Modifier.weight(1f)) {
+            when {
+                state.loading && movie == null -> LoadingView()
+
+                movie == null -> ErrorView(
                     message = state.error ?: "Không tìm thấy thông tin phim.",
                     onRetry = viewModel::retry,
                 )
-                RoundIconButton(
-                    icon = Icons.Rounded.ArrowBack,
-                    contentDescription = "Quay lại",
-                    onClick = onBack,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .padding(8.dp),
-                )
-            }
 
-            else -> {
-                DetailContent(
+                else -> DetailContent(
                     state = state,
                     movie = movie,
                     descriptionExpanded = descriptionExpanded,
                     onToggleDescription = { descriptionExpanded = !descriptionExpanded },
-                    onBack = onBack,
-                    onToggleFavorite = viewModel::toggleFavorite,
                     onShowEpisodes = { showEpisodes = true },
                     onPlay = { onPlay(movie.slug, state.selectedServer, state.selectedEpisode) },
                     onSelectEpisode = viewModel::selectEpisode,
                     onTrailer = { context.openUrl(movie.trailerUrl) },
                 )
-
-                if (showEpisodes) {
-                    EpisodeSheet(
-                        servers = movie.episodes,
-                        selectedServer = state.selectedServer,
-                        selectedEpisode = state.selectedEpisode,
-                        onSelectServer = viewModel::selectServer,
-                        onSelectEpisode = viewModel::selectEpisode,
-                        onDismiss = { showEpisodes = false },
-                    )
-                }
             }
         }
+    }
+
+    if (showEpisodes && movie != null) {
+        EpisodeSheet(
+            servers = movie.episodes,
+            selectedServer = state.selectedServer,
+            selectedEpisode = state.selectedEpisode,
+            onSelectServer = viewModel::selectServer,
+            onSelectEpisode = viewModel::selectEpisode,
+            onDismiss = { showEpisodes = false },
+        )
     }
 }
 
@@ -161,8 +159,6 @@ private fun DetailContent(
     movie: Movie,
     descriptionExpanded: Boolean,
     onToggleDescription: () -> Unit,
-    onBack: () -> Unit,
-    onToggleFavorite: () -> Unit,
     onShowEpisodes: () -> Unit,
     onPlay: () -> Unit,
     onSelectEpisode: (Int) -> Unit,
@@ -178,12 +174,7 @@ private fun DetailContent(
             contentPadding = PaddingValues(bottom = 28.dp),
         ) {
             item(key = "hero") {
-                Hero(
-                    movie = movie,
-                    isFavorite = state.isFavorite,
-                    onBack = onBack,
-                    onToggleFavorite = onToggleFavorite,
-                )
+                Hero(movie = movie)
             }
 
             item(key = "info") {
@@ -243,12 +234,7 @@ private fun DetailContent(
 }
 
 @Composable
-private fun Hero(
-    movie: Movie,
-    isFavorite: Boolean,
-    onBack: () -> Unit,
-    onToggleFavorite: () -> Unit,
-) {
+private fun Hero(movie: Movie) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -276,27 +262,6 @@ private fun Hero(
                     ),
                 ),
         )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RoundIconButton(
-                icon = Icons.Rounded.ArrowBack,
-                contentDescription = "Quay lại",
-                onClick = onBack,
-            )
-            Spacer(Modifier.weight(1f))
-            RoundIconButton(
-                icon = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                contentDescription = if (isFavorite) "Bỏ yêu thích" else "Yêu thích",
-                onClick = onToggleFavorite,
-                background = if (isFavorite) Primary else Color(0x99000000),
-            )
-        }
 
         Column(
             modifier = Modifier

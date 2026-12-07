@@ -8,14 +8,17 @@ API KKPhim: <https://kkphim1.com/api-document> (base URL `https://phimapi.com/`)
 
 ## Tính năng
 
+- **Điều hướng**: mọi trang (Trang chủ, Khám phá, Tìm kiếm, Chi tiết, Thư viện)
+  dùng chung header thương hiệu; bấm logo KKPhim ở bất kỳ trang nào cũng về trang chủ.
 - **Trang chủ**: banner phim nổi bật tự chuyển trang, các hàng phim mới cập nhật,
   phim bộ, phim lẻ, hoạt hình, phim chiếu rạp và TV Shows.
 - **Khám phá**: lọc theo loại phim, thể loại, quốc gia, năm phát hành; cuộn tải thêm.
 - **Tìm kiếm**: tìm theo tên phim/tên gốc, debounce 450 ms, tải thêm theo trang.
 - **Chi tiết phim**: ảnh nền, thông tin năm/chất lượng/ngôn ngữ, điểm IMDb/TMDB,
   nội dung rút gọn, đạo diễn/diễn viên, trailer, chọn server và tập phim.
-- **Trình phát**: ExoPlayer + HLS, tự chuyển tập, chọn server/tập, toàn màn hình
-  (xoay ngang), giữ màn hình sáng, tạm dừng khi ứng dụng xuống nền.
+- **Trình phát**: ExoPlayer + HLS, dùng điều khiển gốc của Media3 (play/pause,
+  fullscreen, prev/next), tự chuyển tập, chuyển tập bằng nút của trình phát khi phim
+  có nhiều tập, chọn server/tập, giữ màn hình sáng, tạm dừng khi ứng dụng xuống nền.
 - **Lọc quảng cáo**: tự động bỏ mọi segment quảng cáo dùng đường dẫn tuyệt đối
   (ví dụ `/v9/...`, `/v10/...` — không phụ thuộc số phiên bản).
   Với các segment có banner chữ, ứng dụng tải **bản gốc không chữ** ở cùng thư mục cha

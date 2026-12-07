@@ -26,10 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +73,6 @@ import androidx.media3.ui.PlayerView
 import com.kkphim.app.data.remote.Network
 import com.kkphim.app.ui.components.ErrorView
 import com.kkphim.app.ui.components.LoadingView
-import com.kkphim.app.ui.components.RoundIconButton
 import com.kkphim.app.ui.theme.Primary
 import com.kkphim.app.ui.theme.TextPrimary
 import com.kkphim.app.ui.theme.TextSecondary
@@ -83,9 +80,7 @@ import com.kkphim.app.util.findActivity
 import com.kkphim.app.util.openUrl
 
 @Composable
-fun PlayerScreen(
-    onBack: () -> Unit,
-) {
+fun PlayerScreen() {
     val viewModel: PlayerViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -111,16 +106,28 @@ fun PlayerScreen(
 
     val episode = state.currentEpisode
     val videoUrl = episode?.linkM3u8?.takeIf { it.isNotBlank() }
+    val playableEpisodes = state.currentServer?.serverData.orEmpty().mapIndexedNotNull { index, item ->
+        item.linkM3u8?.takeIf { it.isNotBlank() }?.let { index to it }
+    }
 
-    fun toggleFullscreen() {
-        activity?.requestedOrientation = if (isLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        } else {
+    fun setFullscreen(fullscreen: Boolean) {
+        activity?.requestedOrientation = if (fullscreen) {
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
-    LaunchedEffect(state.serverIndex, state.episodeIndex, videoUrl, retryKey, state.movie?.slug) {
+    fun buildMediaItems(): List<MediaItem> = playableEpisodes.map { (index, url) ->
+        MediaItem.Builder()
+            .setUri(url)
+            .setMediaId(index.toString())
+            .build()
+    }
+
+    // Nạp toàn bộ tập có link vào playlist của ExoPlayer để các nút prev/next
+    // của trình phát (Media3) tự chuyển tập như trình phát thật.
+    LaunchedEffect(state.movie?.slug, state.serverIndex, retryKey) {
         playerError = null
         if (videoUrl == null) {
             player.stop()
@@ -133,8 +140,33 @@ fun PlayerScreen(
                 }
             }
         } else {
-            player.setMediaItem(MediaItem.fromUri(videoUrl))
-            player.prepare()
+            val items = buildMediaItems()
+            val startIndex = playableEpisodes
+                .indexOfFirst { it.first == state.episodeIndex }
+                .coerceAtLeast(0)
+            if (items.isEmpty()) {
+                playerError = "Tập phim này chưa có link phát."
+            } else {
+                player.setMediaItems(items, startIndex, 0L)
+                player.prepare()
+                player.playWhenReady = true
+            }
+        }
+    }
+
+    // Chọn tập từ danh sách (chip) chỉ seek trong playlist, không nạp lại cả phim.
+    LaunchedEffect(state.episodeIndex) {
+        val target = playableEpisodes.indexOfFirst { it.first == state.episodeIndex }
+        if (target < 0) return@LaunchedEffect
+        if (player.mediaItemCount == 0) {
+            val items = buildMediaItems()
+            if (items.isNotEmpty()) {
+                player.setMediaItems(items, target, 0L)
+                player.prepare()
+                player.playWhenReady = true
+            }
+        } else if (player.currentMediaItemIndex != target) {
+            player.seekTo(target, 0L)
             player.playWhenReady = true
         }
     }
@@ -146,11 +178,14 @@ fun PlayerScreen(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                when (playbackState) {
-                    Player.STATE_READY -> playerError = null
-                    // Hết tập hiện tại thì tự chuyển sang tập kế tiếp (nếu có).
-                    Player.STATE_ENDED -> viewModel.nextEpisode()
-                }
+                if (playbackState == Player.STATE_READY) playerError = null
+            }
+
+            // Nút prev/next của trình phát đổi media item -> cập nhật tập đang xem
+            // để lưu lịch sử và đồng bộ danh sách tập bên dưới.
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val index = mediaItem?.mediaId?.toIntOrNull() ?: return
+                viewModel.selectEpisode(index)
             }
         }
         player.addListener(listener)
@@ -214,8 +249,7 @@ fun PlayerScreen(
                     playerError = playerError,
                     episode = episode,
                     onRetry = { retryKey++ },
-                    onBack = onBack,
-                    onToggleFullscreen = ::toggleFullscreen,
+                    onFullscreenChange = ::setFullscreen,
                     onOpenEmbed = { context.openUrl(episode?.linkEmbed) },
                 )
             }
@@ -230,6 +264,8 @@ fun PlayerScreen(
                     ) {
                         PlayerSurface(
                             player = player,
+                            isLandscape = false,
+                            onFullscreenChange = ::setFullscreen,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -240,25 +276,6 @@ fun PlayerScreen(
                                 onRetry = { retryKey++ },
                                 onOpenEmbed = { context.openUrl(episode?.linkEmbed) },
                                 modifier = Modifier.matchParentSize(),
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RoundIconButton(
-                                icon = Icons.Rounded.ArrowBack,
-                                contentDescription = "Quay lại",
-                                onClick = onBack,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            RoundIconButton(
-                                icon = Icons.Rounded.Fullscreen,
-                                contentDescription = "Toàn màn hình",
-                                onClick = ::toggleFullscreen,
                             )
                         }
                     }
@@ -282,8 +299,7 @@ private fun LandscapePlayer(
     playerError: String?,
     episode: com.kkphim.app.data.model.Episode?,
     onRetry: () -> Unit,
-    onBack: () -> Unit,
-    onToggleFullscreen: () -> Unit,
+    onFullscreenChange: (Boolean) -> Unit,
     onOpenEmbed: () -> Unit,
 ) {
     Box(
@@ -293,6 +309,8 @@ private fun LandscapePlayer(
     ) {
         PlayerSurface(
             player = player,
+            isLandscape = true,
+            onFullscreenChange = onFullscreenChange,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -305,44 +323,34 @@ private fun LandscapePlayer(
                 modifier = Modifier.matchParentSize(),
             )
         }
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            RoundIconButton(
-                icon = Icons.Rounded.ArrowBack,
-                contentDescription = "Quay lại",
-                onClick = onBack,
-            )
-            Spacer(Modifier.weight(1f))
-            RoundIconButton(
-                icon = Icons.Rounded.FullscreenExit,
-                contentDescription = "Thoát toàn màn hình",
-                onClick = onToggleFullscreen,
-            )
-        }
     }
 }
 
 @Composable
 private fun PlayerSurface(
     player: ExoPlayer,
+    isLandscape: Boolean,
+    onFullscreenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fullscreenCallback = rememberUpdatedState(onFullscreenChange)
     AndroidView(
         factory = { context ->
             PlayerView(context).apply {
                 useController = true
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 controllerShowTimeoutMs = 2500
+                // Dùng nút toàn màn hình có sẵn của Media3 thay cho nút tự vẽ.
+                setFullscreenButtonClickListener { fullscreen ->
+                    fullscreenCallback.value(fullscreen)
+                }
+                setFullscreenButtonState(isLandscape)
                 this.player = player
             }
         },
         update = { view ->
             view.player = player
+            view.setFullscreenButtonState(isLandscape)
         },
         modifier = modifier,
     )

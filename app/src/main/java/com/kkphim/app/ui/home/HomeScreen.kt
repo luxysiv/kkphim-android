@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.kkphim.app.data.model.Movie
+import com.kkphim.app.ui.components.AppHeader
 import com.kkphim.app.ui.components.ErrorView
 import com.kkphim.app.ui.components.LoadingView
 import com.kkphim.app.ui.components.MoviePosterCard
@@ -73,9 +74,25 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
-        HomeTopBar(
-            refreshing = state.refreshing,
-            onRefresh = viewModel::refresh,
+        AppHeader(
+            onHome = {},
+            actions = {
+                IconButton(onClick = viewModel::refresh, enabled = !state.refreshing) {
+                    if (state.refreshing) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = Primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Làm mới",
+                            tint = TextPrimary,
+                        )
+                    }
+                }
+            },
         )
 
         when {
@@ -137,65 +154,6 @@ fun HomeScreen(
                             .padding(horizontal = 24.dp, vertical = 8.dp),
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeTopBar(
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(64.dp)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "KKPhim",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
-                color = TextPrimary,
-            )
-            Text(
-                text = "Phim hay mỗi ngày",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-            )
-        }
-        IconButton(onClick = onRefresh, enabled = !refreshing) {
-            if (refreshing) {
-                CircularProgressIndicator(
-                    strokeWidth = 2.dp,
-                    color = Primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Làm mới",
-                    tint = TextPrimary,
-                )
             }
         }
     }

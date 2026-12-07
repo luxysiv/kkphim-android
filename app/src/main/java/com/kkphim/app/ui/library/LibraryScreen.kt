@@ -36,7 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kkphim.app.data.local.FavoriteEntry
 import com.kkphim.app.data.local.HistoryEntry
 import com.kkphim.app.data.model.Movie
-import com.kkphim.app.ui.components.AppTopBar
+import com.kkphim.app.ui.components.AppHeader
 import com.kkphim.app.ui.components.EmptyView
 import com.kkphim.app.ui.components.MovieListRow
 import com.kkphim.app.ui.theme.Primary
@@ -47,6 +47,7 @@ import com.kkphim.app.ui.theme.TextSecondary
 fun LibraryScreen(
     onMovieClick: (Movie) -> Unit,
     onResume: (HistoryEntry) -> Unit,
+    onHome: () -> Unit,
 ) {
     val viewModel: LibraryViewModel = viewModel()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
@@ -55,10 +56,7 @@ fun LibraryScreen(
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
-        AppTopBar(
-            title = "Thư viện",
-            subtitle = "Phim yêu thích và lịch sử xem",
-        )
+        AppHeader(onHome = onHome)
 
         TabRow(
             selectedTabIndex = selectedTab,

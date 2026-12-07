@@ -89,6 +89,16 @@ fun AppRoot() {
         Routes.LIBRARY,
     )
 
+    // Bấm logo KKPhim ở bất kỳ trang nào: quay về trang chủ, giữ nguyên trạng thái trang chủ.
+    val goHome: () -> Unit = {
+        navController.navigate(Routes.HOME) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = false
+            }
+            launchSingleTop = true
+        }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -148,6 +158,7 @@ fun AppRoot() {
                 ),
             ) {
                 BrowseScreen(
+                    onHome = goHome,
                     onMovieClick = { movie ->
                         if (movie.slug.isNotBlank()) {
                             navController.navigate(Routes.detail(movie.slug))
@@ -158,6 +169,7 @@ fun AppRoot() {
 
             composable(Routes.SEARCH) {
                 SearchScreen(
+                    onHome = goHome,
                     onMovieClick = { movie ->
                         if (movie.slug.isNotBlank()) {
                             navController.navigate(Routes.detail(movie.slug))
@@ -168,6 +180,7 @@ fun AppRoot() {
 
             composable(Routes.LIBRARY) {
                 LibraryScreen(
+                    onHome = goHome,
                     onMovieClick = { movie ->
                         if (movie.slug.isNotBlank()) {
                             navController.navigate(Routes.detail(movie.slug))
@@ -195,7 +208,7 @@ fun AppRoot() {
             ) { entry ->
                 val slug = entry.arguments?.getString("slug").orEmpty()
                 DetailScreen(
-                    onBack = { navController.popBackStack() },
+                    onHome = goHome,
                     onPlay = { _, serverIndex, episodeIndex ->
                         if (slug.isNotBlank()) {
                             navController.navigate(
@@ -224,9 +237,7 @@ fun AppRoot() {
                     },
                 ),
             ) {
-                PlayerScreen(
-                    onBack = { navController.popBackStack() },
-                )
+                PlayerScreen()
             }
         }
     }
