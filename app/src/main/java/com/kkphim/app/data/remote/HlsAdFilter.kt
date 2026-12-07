@@ -1,37 +1,28 @@
 package com.kkphim.app.data.remote
 
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Xử lý quảng cáo trong playlist HLS của KKPhim.
+ * Xử lý quảng cáo trong luồng HLS của KKPhim.
  *
- * Qua kiểm tra thực tế, nhà cung cấp chèn 2 kiểu quảng cáo khác nhau:
+ * Nhà cung cấp chèn 2 kiểu quảng cáo:
  *
- *  1. Quảng cáo video thuần: các segment dùng đường dẫn tuyệt đối
- *     `/v9/<hash>/segment_0001.ts`... Không chứa nội dung phim -> xoá segment.
+ *  1. Quảng cáo video thuần: segment dùng đường dẫn tuyệt đối
+ *     `/v9/<hash>/segment_0001.ts`... Không chứa nội dung phim -> xoá khỏi playlist.
  *
- *  2. Banner chữ quảng cáo ("Bộ phim này do i999.ai tài trợ..."): nằm trong
- *     các segment `convertv9/xxxx.ts`. Các segment này VẪN LÀ PHIM (phía dưới
- *     vẫn có phụ đề thoại), chỉ bị phủ dòng chữ ở phía trên. Vì vậy KHÔNG xoá
- *     segment; thay vào đó ghi lại khoảng thời gian xuất hiện banner để UI che
- *     đúng vùng chữ khi phát.
+ *  2. Banner chữ ("Bộ phim này do i999.ai tài trợ..."): các segment nằm trong thư mục
+ *     `convertv9/...`. Thực tế server còn giữ **bản gốc không chữ** ở cùng thư mục cha
+ *     (bỏ tiền tố `convertv9/`), cùng thời lượng, cùng độ phân giải, cùng nội dung phim.
+ *     Vì vậy không xoá segment và cũng không che hình; [AdFreeSegmentInterceptor] sẽ
+ *     tự tải bản gốc sạch quảng cáo, nếu không có thì quay lại URL gốc.
  */
 object HlsAdFilter {
-
-    /**
-     * Các khoảng thời gian (mili giây, theo timeline của phim) có banner chữ
-     * quảng cáo. UI đọc giá trị này để che vùng chữ mà vẫn giữ nguyên nội dung.
-     */
-    @Volatile
-    var bannerRangesMs: List<LongRange> = emptyList()
-        private set
-
-    fun clear() {
-        bannerRangesMs = emptyList()
-    }
 
     fun filter(playlist: String): String {
         val lines = playlist.split("\n").map { it.trimEnd('\r') }
@@ -41,10 +32,9 @@ object HlsAdFilter {
         // Playlist gốc (master) chứa nhiều biến thể chất lượng -> giữ nguyên.
         if (lines.any { it.trim().startsWith("#EXT-X-STREAM-INF") }) return playlist
 
-        bannerRangesMs = emptyList()
-
         // Bỏ quảng cáo video thuần: segment dùng đường dẫn tuyệt đối (/v9/...).
-        // Giữ lại các segment convertv9/... vì chúng vẫn chứa nội dung phim.
+        // Các segment convertv9/... vẫn được giữ vì vẫn là phim; phần chữ quảng cáo
+        // được loại bỏ ở tầng tải segment (xem AdFreeSegmentInterceptor).
         val kept = ArrayList<String>(lines.size)
         var removed = 0
         for (line in lines) {
@@ -56,60 +46,13 @@ object HlsAdFilter {
             kept.add(line)
         }
 
-        bannerRangesMs = computeBannerRanges(kept)
-
         return if (removed == 0) playlist else kept.joinToString("\n")
-    }
-
-    private fun computeBannerRanges(lines: List<String>): List<LongRange> {
-        val ranges = ArrayList<LongRange>()
-        var timeMs = 0L
-        var durationMs = 0L
-
-        for (line in lines) {
-            val trimmed = line.trim()
-            if (trimmed.startsWith("#EXTINF:")) {
-                durationMs = parseDurationMs(trimmed)
-            } else if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-                if (trimmed.contains("convert", ignoreCase = true)) {
-                    // Nới rộng 1,2 giây mỗi bên để bù sai lệch timeline/discontinuity.
-                    val start = (timeMs - 1_200L).coerceAtLeast(0L)
-                    val end = timeMs + durationMs + 1_200L
-                    ranges.add(start..end)
-                }
-                timeMs += durationMs
-                durationMs = 0L
-            }
-        }
-        return mergeRanges(ranges)
-    }
-
-    private fun parseDurationMs(tag: String): Long {
-        val value = tag.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
-        return (value * 1000.0).toLong()
-    }
-
-    private fun mergeRanges(ranges: List<LongRange>): List<LongRange> {
-        if (ranges.isEmpty()) return emptyList()
-        val sorted = ranges.sortedBy { it.first }
-        val out = ArrayList<LongRange>()
-        var current = sorted.first()
-        for (range in sorted.drop(1)) {
-            current = if (range.first <= current.last + 500L) {
-                current.first..maxOf(current.last, range.last)
-            } else {
-                out.add(current)
-                range
-            }
-        }
-        out.add(current)
-        return out
     }
 }
 
 /**
- * OkHttp interceptor dùng cho trình phát: đọc playlist m3u8, xoá quảng cáo video
- * thuần và ghi lại các khoảng có banner chữ quảng cáo trước khi Media3 nhìn thấy.
+ * OkHttp interceptor dùng cho trình phát: đọc playlist m3u8 và xoá các segment
+ * quảng cáo video thuần trước khi Media3 nhìn thấy.
  */
 class HlsAdFilterInterceptor : Interceptor {
 
@@ -136,5 +79,76 @@ class HlsAdFilterInterceptor : Interceptor {
             .removeHeader("Content-Length")
             .header("Content-Length", newBody.contentLength().toString())
             .build()
+    }
+}
+
+/**
+ * Với các segment nằm trong thư mục quảng cáo (tên thư mục chứa "convert", ví dụ
+ * `convertv9/`), thử tải bản gốc ở thư mục cha trước. Bản gốc không có banner chữ
+ * nhưng giữ nguyên nội dung/thời lượng phim.
+ *
+ * Nếu server không có bản gốc (404, HTML, sai định dạng TS...) thì tự động tải lại
+ * URL ban đầu để không làm hỏng việc phát phim. Các URL đã biết là không có bản gốc
+ * được ghi nhớ để tránh request thừa.
+ */
+class AdFreeSegmentInterceptor : Interceptor {
+
+    private val noCleanVariant: MutableSet<String> = ConcurrentHashMap.newKeySet<String>()
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val original = chain.request()
+        val cleanUrl = cleanVariantUrl(original.url) ?: return chain.proceed(original)
+
+        val key = cleanUrl.toString()
+        if (noCleanVariant.contains(key)) return chain.proceed(original)
+
+        val cleanRequest = original.newBuilder().url(cleanUrl).build()
+        val cleanResponse = try {
+            chain.proceed(cleanRequest)
+        } catch (_: IOException) {
+            return chain.proceed(original)
+        }
+
+        if (isUsableSegment(cleanResponse)) return cleanResponse
+
+        cleanResponse.close()
+        rememberMissing(key)
+        return chain.proceed(original)
+    }
+
+    /** Bỏ thành phần thư mục chứa "convert" khỏi URL segment, ví dụ `.../convertv9/a.ts` -> `.../a.ts`. */
+    private fun cleanVariantUrl(url: HttpUrl): HttpUrl? {
+        if (!url.encodedPath.endsWith(".ts", ignoreCase = true)) return null
+
+        val segments = url.pathSegments
+        val index = segments.indexOfFirst { it.contains("convert", ignoreCase = true) }
+        // Chỉ bỏ thư mục, không bao giờ bỏ chính tên file.
+        if (index < 0 || index >= segments.size - 1) return null
+
+        return url.newBuilder()
+            .removePathSegment(index)
+            .build()
+    }
+
+    /** Kiểm tra response có phải segment TS thật hay chỉ là trang lỗi của server. */
+    private fun isUsableSegment(response: Response): Boolean {
+        if (!response.isSuccessful) return false
+        if (response.header("Content-Type").orEmpty().contains("html", ignoreCase = true)) return false
+
+        val body = response.body ?: return false
+        if (body.contentLength() == 0L) return false
+
+        // Gói MPEG-TS luôn bắt đầu bằng byte đồng bộ 0x47. Dùng peek() để đọc thử
+        // mà không tiêu thụ dữ liệu của response.
+        return try {
+            body.source().peek().readByte() == 0x47.toByte()
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+    private fun rememberMissing(key: String) {
+        if (noCleanVariant.size > 2000) noCleanVariant.clear()
+        noCleanVariant.add(key)
     }
 }

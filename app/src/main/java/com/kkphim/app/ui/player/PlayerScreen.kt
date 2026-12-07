@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,11 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -76,7 +72,6 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
-import com.kkphim.app.data.remote.HlsAdFilter
 import com.kkphim.app.data.remote.Network
 import com.kkphim.app.ui.components.ErrorView
 import com.kkphim.app.ui.components.LoadingView
@@ -86,10 +81,6 @@ import com.kkphim.app.ui.theme.TextPrimary
 import com.kkphim.app.ui.theme.TextSecondary
 import com.kkphim.app.util.findActivity
 import com.kkphim.app.util.openUrl
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 @Composable
 fun PlayerScreen(
@@ -118,10 +109,6 @@ fun PlayerScreen(
     var playerError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
 
-    // Khoảng thời gian có banner chữ quảng cáo + trạng thái che banner.
-    var bannerRanges by remember { mutableStateOf<List<LongRange>>(emptyList()) }
-    var showBannerCover by remember { mutableStateOf(false) }
-
     val episode = state.currentEpisode
     val videoUrl = episode?.linkM3u8?.takeIf { it.isNotBlank() }
 
@@ -135,9 +122,6 @@ fun PlayerScreen(
 
     LaunchedEffect(state.serverIndex, state.episodeIndex, videoUrl, retryKey, state.movie?.slug) {
         playerError = null
-        HlsAdFilter.clear()
-        bannerRanges = emptyList()
-        showBannerCover = false
         if (videoUrl == null) {
             player.stop()
             player.clearMediaItems()
@@ -152,21 +136,6 @@ fun PlayerScreen(
             player.setMediaItem(MediaItem.fromUri(videoUrl))
             player.prepare()
             player.playWhenReady = true
-        }
-    }
-
-    // Theo dõi thời điểm phát để hiện lớp che banner chữ quảng cáo đúng lúc.
-    LaunchedEffect(player, videoUrl) {
-        while (isActive) {
-            val ranges = HlsAdFilter.bannerRangesMs
-            if (ranges != bannerRanges) bannerRanges = ranges
-            showBannerCover = if (videoUrl != null && ranges.isNotEmpty()) {
-                val position = player.currentPosition
-                ranges.any { position in it }
-            } else {
-                false
-            }
-            delay(200)
         }
     }
 
@@ -244,7 +213,6 @@ fun PlayerScreen(
                     player = player,
                     playerError = playerError,
                     episode = episode,
-                    showBannerCover = showBannerCover,
                     onRetry = { retryKey++ },
                     onBack = onBack,
                     onToggleFullscreen = ::toggleFullscreen,
@@ -263,12 +231,6 @@ fun PlayerScreen(
                         PlayerSurface(
                             player = player,
                             modifier = Modifier.fillMaxSize(),
-                        )
-
-                        BannerCover(
-                            player = player,
-                            visible = showBannerCover,
-                            modifier = Modifier.matchParentSize(),
                         )
 
                         if (playerError != null) {
@@ -319,7 +281,6 @@ private fun LandscapePlayer(
     player: ExoPlayer,
     playerError: String?,
     episode: com.kkphim.app.data.model.Episode?,
-    showBannerCover: Boolean,
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onToggleFullscreen: () -> Unit,
@@ -333,12 +294,6 @@ private fun LandscapePlayer(
         PlayerSurface(
             player = player,
             modifier = Modifier.fillMaxSize(),
-        )
-
-        BannerCover(
-            player = player,
-            visible = showBannerCover,
-            modifier = Modifier.matchParentSize(),
         )
 
         if (playerError != null) {
@@ -391,61 +346,6 @@ private fun PlayerSurface(
         },
         modifier = modifier,
     )
-}
-
-/**
- * Che vùng banner chữ quảng cáo ở phía trên khung hình.
- *
- * Banner chỉ xuất hiện trong một số đoạn phim (xem [HlsAdFilter.bannerRangesMs])
- * nên lớp che chỉ bật trong đúng khoảng thời gian đó. Kích thước được tính theo
- * vùng hiển thị thực tế của video (xử lý cả letterbox/pillarbox).
- */
-@Composable
-private fun BannerCover(
-    player: ExoPlayer,
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    if (!visible) return
-    BoxWithConstraints(modifier) {
-        val containerWidth = constraints.maxWidth.toFloat()
-        val containerHeight = constraints.maxHeight.toFloat()
-        if (containerWidth <= 0f || containerHeight <= 0f) return@BoxWithConstraints
-
-        val video = player.videoSize
-        // Mặc định 16:9 nếu video chưa sẵn sàng.
-        val rotated = video.unappliedRotationDegrees == 90 || video.unappliedRotationDegrees == 270
-        val videoWidth = when {
-            rotated && video.height > 0 -> video.height.toFloat()
-            video.width > 0 -> video.width.toFloat()
-            else -> 16f
-        }
-        val videoHeight = when {
-            rotated && video.width > 0 -> video.width.toFloat()
-            video.height > 0 -> video.height.toFloat()
-            else -> 9f
-        }
-
-        val scale = min(containerWidth / videoWidth, containerHeight / videoHeight)
-        val displayWidth = videoWidth * scale
-        val displayHeight = videoHeight * scale
-        val offsetX = (containerWidth - displayWidth) / 2f
-        val offsetY = (containerHeight - displayHeight) / 2f
-
-        // Banner chữ nằm trong khoảng 7%..20% phía trên; che 22% cho chắc chắn kín chữ.
-        val coverHeight = displayHeight * 0.22f
-
-        val density = LocalDensity.current
-        Box(
-            Modifier
-                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-                .size(
-                    width = with(density) { displayWidth.toDp() },
-                    height = with(density) { coverHeight.toDp() },
-                )
-                .background(Color.Black),
-        )
-    }
 }
 
 @Composable

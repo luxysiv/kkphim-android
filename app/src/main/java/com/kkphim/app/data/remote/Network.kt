@@ -48,8 +48,9 @@ object Network {
 
     /**
      * OkHttp client riêng cho trình phát video: có interceptor viết lại playlist
-     * HLS để cắt quảng cáo (xem [HlsAdFilterInterceptor]). Không gắn logging để
-     * tránh đọc/ghi log cho hàng nghìn request segment.
+     * HLS để cắt quảng cáo (xem [HlsAdFilterInterceptor]) và interceptor tải bản
+     * segment gốc không dính banner chữ (xem [AdFreeSegmentInterceptor]). Không
+     * gắn logging để tránh đọc/ghi log cho hàng nghìn request segment.
      */
     val mediaClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -60,6 +61,7 @@ object Network {
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor(HlsAdFilterInterceptor())
+            .addInterceptor(AdFreeSegmentInterceptor())
             .build()
     }
 }
