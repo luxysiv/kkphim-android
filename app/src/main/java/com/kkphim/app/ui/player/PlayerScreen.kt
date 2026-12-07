@@ -68,8 +68,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import com.kkphim.app.data.remote.Network
 import com.kkphim.app.ui.components.ErrorView
 import com.kkphim.app.ui.components.LoadingView
 import com.kkphim.app.ui.components.RoundIconButton
@@ -92,7 +95,17 @@ fun PlayerScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val player = remember { ExoPlayer.Builder(context.applicationContext).build() }
+    // Dùng OkHttp có bộ lọc quảng cáo HLS thay cho HTTP mặc định của ExoPlayer.
+    val player = remember(context) {
+        val appContext = context.applicationContext
+        val mediaSourceFactory = DefaultMediaSourceFactory(appContext).setDataSourceFactory(
+            OkHttpDataSource.Factory(Network.mediaClient)
+                .setUserAgent("KKPhimApp/1.0 (Android)"),
+        )
+        ExoPlayer.Builder(appContext)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+    }
     var playerError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
 

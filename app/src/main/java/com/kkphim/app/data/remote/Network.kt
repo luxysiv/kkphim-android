@@ -45,4 +45,21 @@ object Network {
             .build()
             .create(PhimApi::class.java)
     }
+
+    /**
+     * OkHttp client riêng cho trình phát video: có interceptor viết lại playlist
+     * HLS để cắt quảng cáo (xem [HlsAdFilterInterceptor]). Không gắn logging để
+     * tránh đọc/ghi log cho hàng nghìn request segment.
+     */
+    val mediaClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addInterceptor(HlsAdFilterInterceptor())
+            .build()
+    }
 }
