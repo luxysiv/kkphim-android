@@ -8,17 +8,21 @@ API KKPhim: <https://kkphim1.com/api-document> (base URL `https://phimapi.com/`)
 
 ## Tính năng
 
-- **Điều hướng**: mọi trang (Trang chủ, Khám phá, Tìm kiếm, Chi tiết, Thư viện)
-  dùng chung header thương hiệu; bấm logo KKPhim ở bất kỳ trang nào cũng về trang chủ.
+- **Điều hướng**: mọi trang (Trang chủ, Khám phá, Tìm kiếm, Chi tiết, Thư viện,
+  Trình phát ở chế độ dọc) dùng chung header thương hiệu; bấm logo KKPhim ở bất kỳ
+  trang nào cũng về trang chủ.
 - **Trang chủ**: banner phim nổi bật tự chuyển trang, các hàng phim mới cập nhật,
   phim bộ, phim lẻ, hoạt hình, phim chiếu rạp và TV Shows.
 - **Khám phá**: lọc theo loại phim, thể loại, quốc gia, năm phát hành; cuộn tải thêm.
 - **Tìm kiếm**: tìm theo tên phim/tên gốc, debounce 450 ms, tải thêm theo trang.
 - **Chi tiết phim**: ảnh nền, thông tin năm/chất lượng/ngôn ngữ, điểm IMDb/TMDB,
   nội dung rút gọn, đạo diễn/diễn viên, trailer, chọn server và tập phim.
-- **Trình phát**: ExoPlayer + HLS, dùng điều khiển gốc của Media3 (play/pause,
-  fullscreen, prev/next), tự chuyển tập, chuyển tập bằng nút của trình phát khi phim
-  có nhiều tập, chọn server/tập, giữ màn hình sáng, tạm dừng khi ứng dụng xuống nền.
+- **Trình phát**: ExoPlayer + HLS, header thương hiệu ở chế độ dọc, dùng điều khiển
+  gốc của Media3 (play/pause, fullscreen, prev/next), tự chuyển tập, chuyển tập bằng
+  nút của trình phát khi phim có nhiều tập, chọn server/tập, giữ màn hình sáng, tạm
+  dừng khi ứng dụng xuống nền. Toàn màn hình ngang sẽ ẩn thanh hệ thống và header.
+- **Giao diện sáng/tối**: tự động theo cài đặt của hệ thống (cả màu giao diện lẫn
+  icon thanh trạng thái), không cần chọn tay trong app.
 - **Lọc quảng cáo**: tự động bỏ mọi segment quảng cáo dùng đường dẫn tuyệt đối
   (ví dụ `/v9/...`, `/v10/...` — không phụ thuộc số phiên bản).
   Với các segment có banner chữ, ứng dụng tải **bản gốc không chữ** ở cùng thư mục cha
@@ -40,7 +44,7 @@ API KKPhim: <https://kkphim1.com/api-document> (base URL `https://phimapi.com/`)
 | Networking | Retrofit + Gson + OkHttp |
 | Ảnh | Coil |
 | Video | Media3 ExoPlayer + HLS + PlayerView |
-| Theme | Dark cinematic, edge-to-edge |
+| Theme | Material 3 sáng/tối theo hệ thống, edge-to-edge |
 
 Thông số build:
 

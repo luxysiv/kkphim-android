@@ -237,7 +237,7 @@ fun AppRoot() {
                     },
                 ),
             ) {
-                PlayerScreen()
+                PlayerScreen(onHome = goHome)
             }
         }
     }

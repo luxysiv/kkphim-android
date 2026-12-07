@@ -256,8 +256,8 @@ private fun Hero(movie: Movie) {
                     Brush.verticalGradient(
                         colors = listOf(
                             Color(0x99070B10),
-                            Color(0x22070B10),
-                            Ink,
+                            Color(0x66070B10),
+                            Color(0xF2070B10),
                         ),
                     ),
                 ),
@@ -272,7 +272,7 @@ private fun Hero(movie: Movie) {
             Text(
                 text = movie.name,
                 style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary,
+                color = Color.White,
                 fontWeight = FontWeight.Black,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
@@ -282,7 +282,7 @@ private fun Hero(movie: Movie) {
                 Text(
                     text = movie.originName.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+                    color = Color(0xFFDCE3EC),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -144,7 +144,7 @@ private fun PosterImage(
                 Text(
                     text = movie.quality.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextPrimary,
+                    color = Color.White,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -172,7 +172,7 @@ private fun PosterImage(
                     Text(
                         text = String.format(java.util.Locale.US, "%.1f", rating),
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary,
+                        color = Color.White,
                     )
                 }
             }
@@ -189,7 +189,7 @@ private fun PosterImage(
                 Text(
                     text = movie.episodeCurrent.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextPrimary,
+                    color = Color.White,
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )

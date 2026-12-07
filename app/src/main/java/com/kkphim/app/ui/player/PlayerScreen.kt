@@ -71,6 +71,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.kkphim.app.data.remote.Network
+import com.kkphim.app.ui.components.AppHeader
 import com.kkphim.app.ui.components.ErrorView
 import com.kkphim.app.ui.components.LoadingView
 import com.kkphim.app.ui.theme.Primary
@@ -80,7 +81,9 @@ import com.kkphim.app.util.findActivity
 import com.kkphim.app.util.openUrl
 
 @Composable
-fun PlayerScreen() {
+fun PlayerScreen(
+    onHome: () -> Unit,
+) {
     val viewModel: PlayerViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -209,20 +212,29 @@ fun PlayerScreen() {
 
     DisposableEffect(activity) {
         val window = activity?.window
-        if (window != null) {
-            val controller = WindowCompat.getInsetsController(window, window.decorView)
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    // Chỉ ẩn thanh hệ thống khi xem toàn màn hình ngang.
+    // Ở chế độ dọc vẫn hiện thanh trạng thái để header hiển thị đúng.
+    DisposableEffect(activity, isLandscape) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (controller != null) {
+            if (isLandscape) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
         onDispose {
-            if (window != null) {
-                WindowCompat.getInsetsController(window, window.decorView)
-                    .show(WindowInsetsCompat.Type.systemBars())
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller?.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -233,7 +245,7 @@ fun PlayerScreen() {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(if (isLandscape) Color.Black else MaterialTheme.colorScheme.background),
     ) {
         when {
             state.loading && state.movie == null -> LoadingView(text = "Đang tải phim...")
@@ -256,6 +268,8 @@ fun PlayerScreen() {
 
             else -> {
                 Column(Modifier.fillMaxSize()) {
+                    AppHeader(onHome = onHome)
+
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -374,14 +388,14 @@ private fun PlayerErrorOverlay(
             Text(
                 text = "Không phát được video",
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                color = Color.White,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = Color(0xFFDCE3EC),
                 textAlign = TextAlign.Center,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,

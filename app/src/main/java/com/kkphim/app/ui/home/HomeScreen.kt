@@ -255,7 +255,7 @@ private fun HeroCard(
             Text(
                 text = movie.name,
                 style = MaterialTheme.typography.headlineSmall,
-                color = TextPrimary,
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -264,7 +264,7 @@ private fun HeroCard(
                 Text(
                     text = movie.originName.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = Color(0xFFDCE3EC),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -277,14 +277,14 @@ private fun HeroCard(
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
-                        tint = Secondary,
+                        tint = Color(0xFFFFC857),
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = String.format(Locale.US, "%.1f", rating),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Secondary,
+                        color = Color(0xFFFFC857),
                     )
                     Spacer(Modifier.width(10.dp))
                 }
@@ -295,7 +295,7 @@ private fun HeroCard(
                         movie.episodeCurrent?.takeIf { it.isNotBlank() }?.let { add(it) }
                     }.joinToString("  •  "),
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary.copy(alpha = 0.88f),
+                    color = Color.White.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
