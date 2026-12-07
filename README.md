@@ -16,8 +16,9 @@ API KKPhim: <https://kkphim1.com/api-document> (base URL `https://phimapi.com/`)
   nội dung rút gọn, đạo diễn/diễn viên, trailer, chọn server và tập phim.
 - **Trình phát**: ExoPlayer + HLS, tự chuyển tập, chọn server/tập, toàn màn hình
   (xoay ngang), giữ màn hình sáng, tạm dừng khi ứng dụng xuống nền.
-- **Lọc quảng cáo**: tự động loại bỏ các segment quảng cáo (kèm dòng chữ
-  "i999.ai tài trợ...") được chèn trong playlist HLS, giữ nguyên nội dung phim.
+- **Lọc quảng cáo**: tự động bỏ các segment quảng cáo video thuần (`/v9/...`),
+  đồng thời che dòng chữ "i999.ai tài trợ..." trong các segment `convertv9/...`
+  mà vẫn giữ nguyên nội dung phim (các segment này không bị xoá).
 - **Dự phòng khi không có HLS**: nếu tập phim không có `link_m3u8`, ứng dụng hiển thị
   nút mở `link_embed` bằng trình duyệt.
 - **Thư viện**: phim yêu thích và lịch sử xem, xem tiếp từ server/tập đã lưu.
@@ -122,7 +123,7 @@ KKPhim/
 │   │   │   ├── model/Models.kt          # Model API (list, detail, taxonomy...)
 │   │   │   ├── remote/PhimApi.kt        # Retrofit endpoints
 │   │   │   ├── remote/Network.kt        # OkHttp + Retrofit + media client
-│   │   │   ├── remote/HlsAdFilter.kt    # Lọc segment quảng cáo trong m3u8
+│   │   │   ├── remote/HlsAdFilter.kt    # Bỏ ads /v9 + đánh dấu vùng chữ convertv9
 │   │   │   ├── repo/MovieRepository.kt
 │   │   │   ├── local/LocalStore.kt      # Yêu thích + lịch sử xem
 │   │   │   └── AppContainer.kt

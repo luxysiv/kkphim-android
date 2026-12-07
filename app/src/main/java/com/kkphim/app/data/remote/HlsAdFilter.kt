@@ -6,68 +6,110 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
- * KKPhim chèn quảng cáo ngay trong playlist HLS (m3u8) của phim:
+ * Xử lý quảng cáo trong playlist HLS của KKPhim.
  *
- *  - 6 đoạn nằm trong thư mục con, ví dụ `convertv9/xxxx.ts`, kèm banner chữ
- *    "Bộ phim này do i999.ai tài trợ..." (chữ quảng cáo nằm trong chính video).
- *  - 9 đoạn dùng đường dẫn tuyệt đối, ví dụ `/v9/<hash>/segment_0001.ts`.
+ * Qua kiểm tra thực tế, nhà cung cấp chèn 2 kiểu quảng cáo khác nhau:
  *
- * Các đoạn phim thật luôn là tên file nằm ngay trong cùng thư mục với playlist
- * (ví dụ `hNjlyrFZ.ts`). Vì vậy bộ lọc chỉ giữ những segment thuộc thư mục
- * chiếm đa số và loại bỏ phần còn lại. Nhờ đó cắt sạch cả video quảng cáo lẫn
- * dòng chữ quảng cáo mà không đụng tới nội dung phim.
+ *  1. Quảng cáo video thuần: các segment dùng đường dẫn tuyệt đối
+ *     `/v9/<hash>/segment_0001.ts`... Không chứa nội dung phim -> xoá segment.
+ *
+ *  2. Banner chữ quảng cáo ("Bộ phim này do i999.ai tài trợ..."): nằm trong
+ *     các segment `convertv9/xxxx.ts`. Các segment này VẪN LÀ PHIM (phía dưới
+ *     vẫn có phụ đề thoại), chỉ bị phủ dòng chữ ở phía trên. Vì vậy KHÔNG xoá
+ *     segment; thay vào đó ghi lại khoảng thời gian xuất hiện banner để UI che
+ *     đúng vùng chữ khi phát.
  */
 object HlsAdFilter {
+
+    /**
+     * Các khoảng thời gian (mili giây, theo timeline của phim) có banner chữ
+     * quảng cáo. UI đọc giá trị này để che vùng chữ mà vẫn giữ nguyên nội dung.
+     */
+    @Volatile
+    var bannerRangesMs: List<LongRange> = emptyList()
+        private set
+
+    fun clear() {
+        bannerRangesMs = emptyList()
+    }
 
     fun filter(playlist: String): String {
         val lines = playlist.split("\n").map { it.trimEnd('\r') }
 
-        // Không phải playlist HLS hợp lệ.
         if (lines.none { it.trim().startsWith("#EXTM3U") }) return playlist
 
-        // Playlist gốc (master) chứa nhiều biến thể chất lượng -> không lọc,
-        // nếu không sẽ xoá mất chính các dòng chọn chất lượng.
+        // Playlist gốc (master) chứa nhiều biến thể chất lượng -> giữ nguyên.
         if (lines.any { it.trim().startsWith("#EXT-X-STREAM-INF") }) return playlist
 
-        val uris = lines.filter { it.isNotBlank() && !it.trim().startsWith("#") }
-        if (uris.size < 3) return playlist
+        bannerRangesMs = emptyList()
 
-        val dirCounts = HashMap<String, Int>()
-        for (uri in uris) {
-            val dir = directoryOf(uri.trim())
-            dirCounts[dir] = (dirCounts[dir] ?: 0) + 1
-        }
-        val dominant = dirCounts.maxByOrNull { it.value } ?: return playlist
-
-        // Chỉ lọc khi thư mục chính thực sự chiếm ưu thế, tránh phá playlist lạ.
-        if (dominant.value * 2 <= uris.size) return playlist
-
-        val out = ArrayList<String>(lines.size)
+        // Bỏ quảng cáo video thuần: segment dùng đường dẫn tuyệt đối (/v9/...).
+        // Giữ lại các segment convertv9/... vì chúng vẫn chứa nội dung phim.
+        val kept = ArrayList<String>(lines.size)
         var removed = 0
         for (line in lines) {
             val trimmed = line.trim()
-            if (trimmed.isNotEmpty() && !trimmed.startsWith("#") &&
-                directoryOf(trimmed) != dominant.key
-            ) {
+            if (trimmed.isNotEmpty() && !trimmed.startsWith("#") && trimmed.startsWith("/")) {
                 removed++
                 continue
             }
-            out.add(line)
+            kept.add(line)
         }
 
-        return if (removed == 0) playlist else out.joinToString("\n")
+        bannerRangesMs = computeBannerRanges(kept)
+
+        return if (removed == 0) playlist else kept.joinToString("\n")
     }
 
-    private fun directoryOf(uri: String): String {
-        val clean = uri.substringBefore('#').substringBefore('?')
-        val slash = clean.lastIndexOf('/')
-        return if (slash >= 0) clean.substring(0, slash + 1) else ""
+    private fun computeBannerRanges(lines: List<String>): List<LongRange> {
+        val ranges = ArrayList<LongRange>()
+        var timeMs = 0L
+        var durationMs = 0L
+
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("#EXTINF:")) {
+                durationMs = parseDurationMs(trimmed)
+            } else if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                if (trimmed.contains("convert", ignoreCase = true)) {
+                    // Nới rộng 1,2 giây mỗi bên để bù sai lệch timeline/discontinuity.
+                    val start = (timeMs - 1_200L).coerceAtLeast(0L)
+                    val end = timeMs + durationMs + 1_200L
+                    ranges.add(start..end)
+                }
+                timeMs += durationMs
+                durationMs = 0L
+            }
+        }
+        return mergeRanges(ranges)
+    }
+
+    private fun parseDurationMs(tag: String): Long {
+        val value = tag.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
+        return (value * 1000.0).toLong()
+    }
+
+    private fun mergeRanges(ranges: List<LongRange>): List<LongRange> {
+        if (ranges.isEmpty()) return emptyList()
+        val sorted = ranges.sortedBy { it.first }
+        val out = ArrayList<LongRange>()
+        var current = sorted.first()
+        for (range in sorted.drop(1)) {
+            current = if (range.first <= current.last + 500L) {
+                current.first..maxOf(current.last, range.last)
+            } else {
+                out.add(current)
+                range
+            }
+        }
+        out.add(current)
+        return out
     }
 }
 
 /**
- * OkHttp interceptor dùng cho trình phát: tự động đọc playlist m3u8 và loại bỏ
- * các segment quảng cáo trước khi Media3/ExoPlayer nhìn thấy.
+ * OkHttp interceptor dùng cho trình phát: đọc playlist m3u8, xoá quảng cáo video
+ * thuần và ghi lại các khoảng có banner chữ quảng cáo trước khi Media3 nhìn thấy.
  */
 class HlsAdFilterInterceptor : Interceptor {
 
@@ -79,7 +121,11 @@ class HlsAdFilterInterceptor : Interceptor {
         val body = response.body ?: return response
 
         val original = body.string()
-        val filtered = HlsAdFilter.filter(original)
+        val filtered = try {
+            HlsAdFilter.filter(original)
+        } catch (_: Exception) {
+            original
+        }
 
         val mediaType = "application/vnd.apple.mpegurl".toMediaTypeOrNull()
         val newBody = filtered.toResponseBody(mediaType)
